@@ -1,12 +1,22 @@
 # chokepoint
 
-> Is the bottleneck your app, your database, or your cache?
+chokepoint is a command-line load tester for backend developers and SREs who need to know
+whether a slow service is held back by the app itself, its database, or its Redis cache.
 
-`chokepoint` is a load tester that answers one question. It drives concurrent **HTTP**
-load at your app while probing your **database** (Postgres/MySQL) and **Redis**
-directly, sampling their server-side stats as it goes. It records latency for every layer
-in a staircase of increasing load, correlates the layers, and names the bottleneck, with
-evidence.
+- **Loads your app over HTTP** in steps of increasing concurrency or request rate.
+- **Probes Postgres/MySQL and Redis directly** at a light, steady rate during the test, so
+  their health is measured independently of the app.
+- **Reads server-side stats** while it runs: Postgres sessions, lock waits and connection
+  use; Redis main-thread CPU, clients, evictions and hit rate.
+- **Names the bottleneck**: app, database, cache, or none, with a confidence level, the
+  evidence behind it and suggested next steps.
+- **Writes reports**: a live terminal view, a JSON file with credentials removed, and a
+  single-file HTML report with charts.
+- **Re-analyses saved runs** with `chokepoint report`, no re-test needed.
+- **Ships a demo stack** with one deliberately broken mode per layer, so you can watch it
+  find each kind of bottleneck.
+
+Example verdict:
 
 ```text
 VERDICT: DATABASE (high confidence)
@@ -31,7 +41,7 @@ Scores: app 0.01 · cache 0.12 · database 0.99
 
 ![HTML report for a database-bound run](docs/report-database.png)
 
-## Why
+## How it works
 
 A slow endpoint under load tells you *something* saturated, not *what*. The usual
 approach is to load the app and squint at three dashboards. chokepoint measures all three
@@ -48,14 +58,6 @@ layers in the same run, on the same clock, and does the squinting for you:
   (main-thread CPU, clients, rejected connections, evictions, hit rate). These catch
   what a `SELECT 1` can't, such as row-lock contention.
 - **Correlation.** Each backend's per-second latency is rank-correlated with the app's.
-
-## Install
-
-```sh
-go install github.com/bograh/chokepoint/cmd/chokepoint@latest
-# or from a checkout
-make build   # → bin/chokepoint
-```
 
 ## Quick start
 
@@ -204,3 +206,36 @@ make e2e     # demo stack + one run per injected bottleneck; asserts every verdi
 Integration tests for the Postgres/Redis drivers and samplers run when
 `CHOKEPOINT_TEST_PG_DSN` / `CHOKEPOINT_TEST_REDIS_ADDR` are set (CI provides both). See
 [CLAUDE.md](CLAUDE.md) for the code layout.
+
+## Install
+
+1. Install the [requirements](#requirements) below.
+2. Install the `chokepoint` binary, either with Go:
+
+   ```sh
+   # the repository is private: needs GitHub access and GOPRIVATE
+   export GOPRIVATE=github.com/bograh/*
+   go install github.com/bograh/chokepoint/cmd/chokepoint@latest
+   ```
+
+   or from a checkout:
+
+   ```sh
+   git clone https://github.com/bograh/chokepoint.git
+   cd chokepoint
+   make build   # → bin/chokepoint
+   ```
+
+3. Check it runs: `chokepoint version` (or `./bin/chokepoint version` from a checkout).
+
+### Requirements
+
+| Requirement | Needed for | Notes |
+|---|---|---|
+| Go 1.27.1 or later | Installing or building | Version set in `go.mod` |
+| Access to `github.com/bograh/chokepoint` | Installing or building | Private repository; `go install` also needs `GOPRIVATE=github.com/bograh/*` |
+| `make` | Building from a checkout, `make check`, `make e2e` | |
+| An HTTP app, Postgres or MySQL, and/or Redis to test | Running a scenario | At least one target; CI tests against Postgres 17 and Redis 7. Server-side stats are read for Postgres and Redis only. |
+| Postgres `pg_monitor` role (or superuser) | `samplers.postgres: true` | Without it, other sessions' activity is hidden |
+| Docker with Compose | The demo stack and `make e2e` | |
+| `CHOKEPOINT_TEST_PG_DSN`, `CHOKEPOINT_TEST_REDIS_ADDR` | Postgres/Redis integration tests (development only) | Tests skip when unset |
