@@ -6,7 +6,7 @@ bottleneck is the app, the database, or the cache.
 
 ## Layout
 - `cmd/chokepoint` — entrypoint (thin; calls `internal/cli`).
-- `internal/cli` — cobra commands (`run`, `validate`, `init`, `version`).
+- `internal/cli` — cobra commands (`run`, `report`, `validate`, `init`, `version`).
 - `internal/config` — scenario YAML schema, defaults, validation. `${VAR}` / `${VAR:-default}`
   env expansion only; bare `$1` is left alone for SQL placeholders.
 - `internal/metrics` — HDR-histogram recorder: per (layer, kind) series aggregated into 1s windows,
@@ -21,6 +21,9 @@ bottleneck is the app, the database, or the cache.
 - `internal/analyze` — verdict (app | database | cache | none). Per layer: latency inflation vs first stage
   (with absolute floors), error growth, scaling efficiency; backend server signals; Spearman correlation
   with HTTP. Unexplained HTTP degradation → app. Tests use synthetic runs; keep them as the spec.
+- `internal/report` — versioned JSON report (credentials redacted) + self-contained HTML (Go template,
+  inline CSS/JS from `report.html.tmpl` / `report.js`, no CDN). Layer colors are fixed per entity:
+  HTTP blue, database orange, cache aqua (validated palette; light orange/aqua need direct labels).
 - `examples/` — example scenarios, embedded for `chokepoint init`. Must always validate (tested).
 
 ## Conventions

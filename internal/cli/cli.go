@@ -16,9 +16,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bograh/chokepoint/examples"
-	"github.com/bograh/chokepoint/internal/analyze"
 	"github.com/bograh/chokepoint/internal/config"
 	"github.com/bograh/chokepoint/internal/engine"
+	"github.com/bograh/chokepoint/internal/report"
 )
 
 // Version is set at build time via -ldflags "-X github.com/bograh/chokepoint/internal/cli.Version=...".
@@ -48,7 +48,7 @@ layer saturates first: the app, the database, or the cache.`,
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newValidateCmd(), newRunCmd(), newInitCmd(), newVersionCmd())
+	root.AddCommand(newValidateCmd(), newRunCmd(), newReportCmd(), newInitCmd(), newVersionCmd())
 	return root
 }
 
@@ -76,6 +76,7 @@ func newRunCmd() *cobra.Command {
 	var (
 		file     string
 		jsonOut  string
+		htmlOut  string
 		quiet    bool
 		duration time.Duration
 	)
@@ -90,6 +91,9 @@ func newRunCmd() *cobra.Command {
 			}
 			if jsonOut != "" {
 				s.Output.JSON = jsonOut
+			}
+			if htmlOut != "" {
+				s.Output.HTML = htmlOut
 			}
 			out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
 			printPlan(out, s)
@@ -114,22 +118,62 @@ func newRunCmd() *cobra.Command {
 				fmt.Fprintln(errOut, "run interrupted — reporting partial results")
 			}
 			printSummary(out, res)
-			analysis := analyze.Analyze(res)
-			printVerdict(out, analysis)
-			if s.Output.JSON != "" {
-				if err := writeJSON(s.Output.JSON, res, analysis); err != nil {
-					return err
-				}
-				fmt.Fprintf(out, "\nwrote %s\n", s.Output.JSON)
-			}
-			return nil
+			rep := report.New(res, Version)
+			printVerdict(out, rep.Analysis)
+			return writeReports(out, rep, s.Output.JSON, s.Output.HTML)
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "chokepoint.yaml", "scenario file")
 	cmd.Flags().StringVar(&jsonOut, "json", "", "write the JSON report here (overrides output.json)")
+	cmd.Flags().StringVar(&htmlOut, "html", "", "write the HTML report here (overrides output.html)")
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "no live progress")
 	cmd.Flags().DurationVar(&duration, "max-duration", 0, "stop the run after this long")
 	return cmd
+}
+
+func newReportCmd() *cobra.Command {
+	var htmlOut, jsonOut string
+	var keep bool
+	cmd := &cobra.Command{
+		Use:   "report <report.json>",
+		Short: "Re-render (and re-analyse) a saved JSON report",
+		Long: `Loads a JSON report written by "chokepoint run", re-runs the analysis with this
+version of chokepoint (unless --keep-analysis), prints the verdict, and optionally
+writes HTML and/or updated JSON.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rep, err := report.Load(args[0])
+			if err != nil {
+				return err
+			}
+			if !keep {
+				rep.Reanalyze()
+			}
+			out := cmd.OutOrStdout()
+			printVerdict(out, rep.Analysis)
+			return writeReports(out, rep, jsonOut, htmlOut)
+		},
+	}
+	cmd.Flags().StringVar(&htmlOut, "html", "", "write an HTML report")
+	cmd.Flags().StringVar(&jsonOut, "json", "", "write the (re-analysed) JSON report")
+	cmd.Flags().BoolVar(&keep, "keep-analysis", false, "use the analysis stored in the report instead of recomputing it")
+	return cmd
+}
+
+func writeReports(out io.Writer, rep *report.Report, jsonPath, htmlPath string) error {
+	if jsonPath != "" {
+		if err := rep.WriteJSON(jsonPath); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "\nwrote %s\n", jsonPath)
+	}
+	if htmlPath != "" {
+		if err := rep.WriteHTML(htmlPath); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "wrote %s\n", htmlPath)
+	}
+	return nil
 }
 
 func newInitCmd() *cobra.Command {

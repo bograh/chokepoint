@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -129,12 +127,6 @@ func fmtErrors(s metrics.Stats) string {
 	return fmt.Sprintf("%.1f%% (%s)", 100*s.ErrorRate(), strings.Join(kinds, " "))
 }
 
-// report is the JSON document written after a run.
-type report struct {
-	*engine.Result
-	Analysis analyze.Analysis `json:"analysis"`
-}
-
 // printVerdict prints the analysis.
 func printVerdict(w io.Writer, a analyze.Analysis) {
 	bar := strings.Repeat("─", 72)
@@ -163,18 +155,4 @@ func printVerdict(w io.Writer, a analyze.Analysis) {
 		}
 		fmt.Fprintf(w, "\nScores: %s\n", strings.Join(parts, " · "))
 	}
-}
-
-func writeJSON(path string, res *engine.Result, a analyze.Analysis) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(report{Result: res, Analysis: a}); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
