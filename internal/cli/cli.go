@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bograh/chokepoint/examples"
+	"github.com/bograh/chokepoint/internal/analyze"
 	"github.com/bograh/chokepoint/internal/config"
 	"github.com/bograh/chokepoint/internal/engine"
 )
@@ -113,8 +114,10 @@ func newRunCmd() *cobra.Command {
 				fmt.Fprintln(errOut, "run interrupted — reporting partial results")
 			}
 			printSummary(out, res)
+			analysis := analyze.Analyze(res)
+			printVerdict(out, analysis)
 			if s.Output.JSON != "" {
-				if err := writeJSON(s.Output.JSON, res); err != nil {
+				if err := writeJSON(s.Output.JSON, res, analysis); err != nil {
 					return err
 				}
 				fmt.Fprintf(out, "\nwrote %s\n", s.Output.JSON)

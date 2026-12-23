@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/bograh/chokepoint/internal/analyze"
 	"github.com/bograh/chokepoint/internal/engine"
 	"github.com/bograh/chokepoint/internal/metrics"
 	"github.com/bograh/chokepoint/internal/sampler"
@@ -128,14 +129,50 @@ func fmtErrors(s metrics.Stats) string {
 	return fmt.Sprintf("%.1f%% (%s)", 100*s.ErrorRate(), strings.Join(kinds, " "))
 }
 
-func writeJSON(path string, res *engine.Result) error {
+// report is the JSON document written after a run.
+type report struct {
+	*engine.Result
+	Analysis analyze.Analysis `json:"analysis"`
+}
+
+// printVerdict prints the analysis.
+func printVerdict(w io.Writer, a analyze.Analysis) {
+	bar := strings.Repeat("─", 72)
+	fmt.Fprintf(w, "\n%s\nVERDICT: %s (%s confidence)\n%s\n%s\n", bar, strings.ToUpper(string(a.Verdict)), a.Confidence, bar, a.Headline)
+	list := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		fmt.Fprintf(w, "\n%s\n", title)
+		for _, it := range items {
+			fmt.Fprintf(w, "  • %s\n", it)
+		}
+	}
+	list("Evidence", a.Evidence)
+	list("Next steps", a.Recommendations)
+	list("Warnings", a.Warnings)
+	if len(a.Scores) > 0 {
+		keys := make([]string, 0, len(a.Scores))
+		for k := range a.Scores {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, len(keys))
+		for i, k := range keys {
+			parts[i] = fmt.Sprintf("%s %.2f", k, a.Scores[k])
+		}
+		fmt.Fprintf(w, "\nScores: %s\n", strings.Join(parts, " · "))
+	}
+}
+
+func writeJSON(path string, res *engine.Result, a analyze.Analysis) error {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(res); err != nil {
+	if err := enc.Encode(report{Result: res, Analysis: a}); err != nil {
 		f.Close()
 		return err
 	}

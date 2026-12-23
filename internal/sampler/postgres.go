@@ -20,12 +20,13 @@ WITH a AS (
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'Lock')   AS lock_waits,
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'LWLock') AS lwlock_waits,
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'IO')     AS io_waits,
-    coalesce(max(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0) AS longest_query_s
+    coalesce(max(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0) AS longest_query_s,
+    coalesce(avg(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0) * 1000 AS avg_active_query_ms
   FROM pg_stat_activity
   WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
 )
 SELECT a.connections, a.active, a.idle_in_tx, a.lock_waits, a.lwlock_waits, a.io_waits,
-       a.longest_query_s::float8,
+       a.longest_query_s::float8, a.avg_active_query_ms::float8,
        current_setting('max_connections')::float8,
        (d.xact_commit + d.xact_rollback)::float8, d.blks_hit::float8, d.blks_read::float8,
        d.deadlocks::float8
@@ -59,10 +60,10 @@ func (p *Postgres) Name() string { return "postgres" }
 // Sample implements Sampler.
 func (p *Postgres) Sample(ctx context.Context) (map[string]float64, error) {
 	var conns, active, idleTx, lockW, lwlockW, ioW int64
-	var longest, maxConns, xacts, hit, read, deadlocks float64
+	var longest, avgActive, maxConns, xacts, hit, read, deadlocks float64
 	err := p.db.QueryRowContext(ctx, pgQuery).Scan(
 		&conns, &active, &idleTx, &lockW, &lwlockW, &ioW,
-		&longest, &maxConns, &xacts, &hit, &read, &deadlocks)
+		&longest, &avgActive, &maxConns, &xacts, &hit, &read, &deadlocks)
 	if err != nil {
 		return nil, fmt.Errorf("postgres sampler: %w", err)
 	}
@@ -75,7 +76,10 @@ func (p *Postgres) Sample(ctx context.Context) (map[string]float64, error) {
 		"lwlock_waits":    float64(lwlockW),
 		"io_waits":        float64(ioW),
 		"longest_query_s": longest,
-		"max_connections": maxConns,
+		// Mean elapsed time of in-flight queries: roughly half the typical
+		// query duration, observable without pg_stat_statements.
+		"avg_active_query_ms": avgActive,
+		"max_connections":     maxConns,
 	}
 	if maxConns > 0 {
 		v["connections_used_pct"] = 100 * float64(conns) / maxConns

@@ -18,6 +18,9 @@ bottleneck is the app, the database, or the cache.
   fixed-rate canary probers, progress callback, graceful interrupt.
 - `internal/sampler` — server-side gauges on a dedicated 1-conn client: Postgres (pg_stat_activity /
   pg_stat_database; needs pg_monitor to see other sessions) and Redis INFO (`cpu_main_pct` ≈ 100 = saturated).
+- `internal/analyze` — verdict (app | database | cache | none). Per layer: latency inflation vs first stage
+  (with absolute floors), error growth, scaling efficiency; backend server signals; Spearman correlation
+  with HTTP. Unexplained HTTP degradation → app. Tests use synthetic runs; keep them as the spec.
 - `examples/` — example scenarios, embedded for `chokepoint init`. Must always validate (tested).
 
 ## Conventions
