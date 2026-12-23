@@ -11,7 +11,7 @@ make build
 
 | Scenario | What the app does per request | Expected verdict |
 |---|---|---|
-| `fast.yaml` | one Redis GET + one indexed query, low concurrency | `none` |
+| `fast.yaml` | one Redis GET + one indexed query, at a fixed 100→400 req/s | `none` |
 | `app.yaml` | burns CPU in the handler (app has 1 CPU) | `app` |
 | `database.yaml` | CPU-heavy `generate_series` aggregate (Postgres has 1 CPU) | `database` |
 | `lock.yaml` | updates one hot row inside a transaction | `database` (lock waits) |

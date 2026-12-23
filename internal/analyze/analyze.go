@@ -606,7 +606,10 @@ func signalDetails(lr LayerReport) []string {
 func noneHeadline(h *LayerReport) string {
 	last := h.Stages[len(h.Stages)-1]
 	load := fmt.Sprintf("%.0f req/s", h.PeakThroughput)
-	if last.Concurrency > 0 {
+	switch {
+	case last.Rate > 0:
+		load = fmt.Sprintf("a target of %g req/s (%.0f req/s achieved)", last.Rate, last.Throughput)
+	case last.Concurrency > 0:
 		load = fmt.Sprintf("concurrency %d (%.0f req/s peak)", last.Concurrency, h.PeakThroughput)
 	}
 	return fmt.Sprintf("No bottleneck reached: HTTP p95 stayed within %.1f× of baseline up to %s.", h.InflationP95, load)

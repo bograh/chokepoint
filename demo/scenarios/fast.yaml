@@ -1,11 +1,13 @@
-# Demo: GET /work?mode=fast at modest load — nothing should saturate (verdict: none).
+# Demo: GET /work?mode=fast at a fixed, modest request rate — nothing should
+# saturate (verdict: none). Rate-limited stages make this independent of how
+# fast the host is: efficiency is judged against the target rate.
 name: demo-fast
 warmup: 3s
 stages:
-  - {duration: 6s, concurrency: 1}
-  - {duration: 6s, concurrency: 2}
-  - {duration: 6s, concurrency: 3}
-  - {duration: 6s, concurrency: 4}
+  - {duration: 6s, concurrency: 8, rate: 100}
+  - {duration: 6s, concurrency: 8, rate: 200}
+  - {duration: 6s, concurrency: 8, rate: 300}
+  - {duration: 6s, concurrency: 8, rate: 400}
 targets:
   http:
     timeout: 15s
