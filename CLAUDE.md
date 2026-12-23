@@ -24,6 +24,9 @@ bottleneck is the app, the database, or the cache.
 - `internal/report` — versioned JSON report (credentials redacted) + self-contained HTML (Go template,
   inline CSS/JS from `report.html.tmpl` / `report.js`, no CDN). Layer colors are fixed per entity:
   HTTP blue, database orange, cache aqua (validated palette; light orange/aqua need direct labels).
+- `demo/` — demo app (`?mode=fast|app|database|lock|cache` injects a bottleneck), compose stack
+  (ports 18080/15432/16379), one scenario per mode. `e2e/` (build tag `e2e`, `make e2e`) asserts every
+  verdict against it — any analyzer change must keep `make e2e` green.
 - `examples/` — example scenarios, embedded for `chokepoint init`. Must always validate (tested).
 
 ## Conventions

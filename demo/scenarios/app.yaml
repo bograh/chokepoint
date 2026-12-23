@@ -1,0 +1,30 @@
+# Demo: GET /work?mode=app against the demo stack (demo/docker-compose.yml).
+name: demo-app
+warmup: 3s
+stages:
+  - {duration: 6s, concurrency: 1}
+  - {duration: 6s, concurrency: 4}
+  - {duration: 6s, concurrency: 16}
+  - {duration: 6s, concurrency: 48}
+targets:
+  http:
+    timeout: 15s
+    requests:
+      - name: work-app
+        url: ${APP_URL:-http://localhost:18080}/work?mode=app
+  sql:
+    mode: canary
+    canary_rate: 20
+    dsn: ${DATABASE_URL:-postgres://postgres:postgres@localhost:15432/postgres?sslmode=disable}
+    queries:
+      - {name: select-1, query: SELECT 1}
+      - {name: product-lookup, query: "SELECT name FROM products WHERE id = $1", args: ["{{rand 1 1000}}"]}
+  redis:
+    mode: canary
+    canary_rate: 20
+    addr: ${REDIS_ADDR:-localhost:16379}
+    commands:
+      - {name: get-product, args: [GET, "demo:product:{{rand 1 1000}}"]}
+samplers:
+  postgres: true
+  redis: true

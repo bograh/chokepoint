@@ -309,3 +309,20 @@ func TestSpearman(t *testing.T) {
 		t.Error("too few points should be NaN")
 	}
 }
+
+func TestCanaryTailNoiseIgnored(t *testing.T) {
+	// From a real run: the app (1 CPU) plateaus; canary p95s jump from host
+	// jitter while their p50s stay flat. That is not a saturated backend.
+	res := newRun(1, 4, 16, 48).
+		add(metrics.HTTP, metrics.Load, lvl{520, 1.63, 3.31, 0}, lvl{1637, 1.69, 5.95, 0}, lvl{2712, 4.93, 12.4, 0}, lvl{3090, 14, 28.2, 0}).
+		add(metrics.SQL, metrics.Canary, lvl{20, 0.87, 2.22, 0}, lvl{20, 0.99, 4.13, 0}, lvl{20, 1.07, 4.70, 0}, lvl{20, 0.82, 2.62, 0}).
+		add(metrics.Redis, metrics.Canary, lvl{20, 0.71, 2.17, 0}, lvl{20, 0.83, 8.96, 0}, lvl{20, 1.01, 4.0, 0}, lvl{20, 0.80, 5.82, 0}).
+		gauge("redis", "cpu_main_pct", 9, 15, 21, 22).
+		result()
+	a := Analyze(res)
+	expect(t, a, App, High)
+	h, _ := a.Layer(metrics.HTTP)
+	if !strings.Contains(h.Signals[0].Detail, "8.5× (3.31ms → 28.2ms)") {
+		t.Errorf("detail should describe the worst stage: %q", h.Signals[0].Detail)
+	}
+}

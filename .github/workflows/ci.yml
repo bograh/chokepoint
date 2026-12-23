@@ -42,3 +42,21 @@ jobs:
         run: go test -race ./...
       - name: build
         run: make build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: demo verdicts
+        run: make e2e
+      - name: upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-reports
+          path: e2e/out/
+          if-no-files-found: ignore
