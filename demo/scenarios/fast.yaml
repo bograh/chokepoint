@@ -1,0 +1,32 @@
+# Demo: GET /work?mode=fast at a fixed, modest request rate — nothing should
+# saturate (verdict: none). Rate-limited stages make this independent of how
+# fast the host is: efficiency is judged against the target rate.
+name: demo-fast
+warmup: 3s
+stages:
+  - {duration: 6s, concurrency: 8, rate: 100}
+  - {duration: 6s, concurrency: 8, rate: 200}
+  - {duration: 6s, concurrency: 8, rate: 300}
+  - {duration: 6s, concurrency: 8, rate: 400}
+targets:
+  http:
+    timeout: 15s
+    requests:
+      - name: work-fast
+        url: ${APP_URL:-http://localhost:18080}/work?mode=fast
+  sql:
+    mode: canary
+    canary_rate: 20
+    dsn: ${DATABASE_URL:-postgres://postgres:postgres@localhost:15432/postgres?sslmode=disable}
+    queries:
+      - {name: select-1, query: SELECT 1}
+      - {name: product-lookup, query: "SELECT name FROM products WHERE id = $1", args: ["{{rand 1 1000}}"]}
+  redis:
+    mode: canary
+    canary_rate: 20
+    addr: ${REDIS_ADDR:-localhost:16379}
+    commands:
+      - {name: get-product, args: [GET, "demo:product:{{rand 1 1000}}"]}
+samplers:
+  postgres: true
+  redis: true

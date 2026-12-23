@@ -20,8 +20,8 @@ WITH a AS (
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'Lock')   AS lock_waits,
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'LWLock') AS lwlock_waits,
     count(*) FILTER (WHERE state = 'active' AND wait_event_type = 'IO')     AS io_waits,
-    coalesce(max(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0) AS longest_query_s,
-    coalesce(avg(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0) * 1000 AS avg_active_query_ms
+    greatest(coalesce(max(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0), 0) AS longest_query_s,
+    greatest(coalesce(avg(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0), 0) * 1000 AS avg_active_query_ms
   FROM pg_stat_activity
   WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
 )

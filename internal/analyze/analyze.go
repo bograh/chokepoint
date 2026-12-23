@@ -237,12 +237,12 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 	}
 
 	base := lr.Stages[0]
-	var worstLat, worstErr, worstEff float64
+	var worstLat, worstLatI95, worstErr, worstEff float64
 	var worstLatStage, worstErrStage, worstEffStage int
 	minEff := math.Inf(1)
 	for i := range lr.Stages {
 		sp := &lr.Stages[i]
-		lat, i50, i95 := latencySignal(base, *sp)
+		lat, i50, i95 := latencySignal(base, *sp, ss.Kind == metrics.Canary)
 		if i > 0 {
 			lr.InflationP50 = math.Max(lr.InflationP50, i50)
 			lr.InflationP95 = math.Max(lr.InflationP95, i95)
@@ -259,8 +259,10 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 			}
 		}
 		sp.Degradation = math.Max(lat, math.Max(errS, effS))
-		if lat > worstLat {
-			worstLat, worstLatStage = lat, i
+		// Scores saturate at 1, so break ties by the larger p95 ratio: the
+		// detail line should describe the worst stage.
+		if lat > worstLat || (lat > 0 && lat == worstLat && i95 > worstLatI95) {
+			worstLat, worstLatI95, worstLatStage = lat, i95, i
 		}
 		if errS > worstErr {
 			worstErr, worstErrStage = errS, i
@@ -279,9 +281,10 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 	noun := layerNoun[ss.Layer] + " " + string(ss.Kind)
 	if worstLat > 0 {
 		w := lr.Stages[worstLatStage]
+		_, w50, w95 := latencySignal(base, w, false)
 		lr.Signals = append(lr.Signals, Signal{"latency", worstLat, fmt.Sprintf(
-			"%s p95 rose %.1f× (%s → %s) and p50 %.1f× by %s",
-			noun, lr.InflationP95, fmtMS(base.P95), fmtMS(w.P95), lr.InflationP50, w.Name)})
+			"%s p95 rose %.1f× (%s → %s) and p50 %.1f× (%s → %s) by %s",
+			noun, w95, fmtMS(base.P95), fmtMS(w.P95), w50, fmtMS(base.P50), fmtMS(w.P50), w.Name)})
 	}
 	if worstErr > 0 {
 		w := lr.Stages[worstErrStage]
@@ -322,7 +325,12 @@ func layerScale(sc *config.Scenario, l metrics.Layer) float64 {
 
 // latencySignal scores latency inflation of s versus base. Inflation only
 // counts once the absolute increase clears a floor.
-func latencySignal(base, s StagePoint) (score, i50, i95 float64) {
+//
+// For canaries (a few probes per second), tail-only inflation is mostly
+// noise from the load generator's own host; a genuinely saturated backend
+// shifts the whole distribution. So a canary's p95 only counts in proportion
+// to how far its p50 also rose.
+func latencySignal(base, s StagePoint, canary bool) (score, i50, i95 float64) {
 	i50, i95 = 1, 1
 	if base.P50 > 0 && s.P50 > 0 {
 		i50 = s.P50 / base.P50
@@ -336,6 +344,9 @@ func latencySignal(base, s StagePoint) (score, i50, i95 float64) {
 	}
 	if s.P95-base.P95 >= floorP95MS {
 		s95 = ramp(i95, 1.5, 4)
+		if canary {
+			s95 *= ramp(i50, 1.1, 1.5)
+		}
 	}
 	return math.Max(s50, s95), i50, i95
 }
@@ -595,7 +606,10 @@ func signalDetails(lr LayerReport) []string {
 func noneHeadline(h *LayerReport) string {
 	last := h.Stages[len(h.Stages)-1]
 	load := fmt.Sprintf("%.0f req/s", h.PeakThroughput)
-	if last.Concurrency > 0 {
+	switch {
+	case last.Rate > 0:
+		load = fmt.Sprintf("a target of %g req/s (%.0f req/s achieved)", last.Rate, last.Throughput)
+	case last.Concurrency > 0:
 		load = fmt.Sprintf("concurrency %d (%.0f req/s peak)", last.Concurrency, h.PeakThroughput)
 	}
 	return fmt.Sprintf("No bottleneck reached: HTTP p95 stayed within %.1f× of baseline up to %s.", h.InflationP95, load)

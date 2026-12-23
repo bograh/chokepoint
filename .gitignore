@@ -5,3 +5,4 @@
 coverage.*
 .env
 /reports/
+/e2e/out/
