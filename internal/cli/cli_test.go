@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,5 +67,44 @@ func TestVersion(t *testing.T) {
 	code, out, _ := run(t, "version")
 	if code != 0 || !strings.Contains(out, "chokepoint dev") {
 		t.Fatalf("code=%d out=%q", code, out)
+	}
+}
+
+func TestRunCommand(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.yaml")
+	jsonPath := filepath.Join(dir, "out.json")
+	scenario := "stages: [{duration: 300ms, concurrency: 2}]\ntargets: {http: {requests: [{url: \"" + srv.URL + "\"}]}}\n"
+	if err := os.WriteFile(path, []byte(scenario), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := run(t, "run", "-q", "-f", path, "--json", jsonPath)
+	if code != 0 {
+		t.Fatalf("run: code=%d err=%q", code, stderr)
+	}
+	if !strings.Contains(out, "http/load") || !strings.Contains(out, "wrote "+jsonPath) {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+	b, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Snapshot struct {
+			Series []struct {
+				Layer string `json:"layer"`
+				Total struct {
+					Count int64 `json:"count"`
+				} `json:"total"`
+			} `json:"series"`
+		}
+	}
+	if err := json.Unmarshal(b, &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Snapshot.Series) != 1 || res.Snapshot.Series[0].Layer != "http" || res.Snapshot.Series[0].Total.Count == 0 {
+		t.Errorf("json report: %s", b[:min(len(b), 300)])
 	}
 }

@@ -2,17 +2,22 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/bograh/chokepoint/examples"
 	"github.com/bograh/chokepoint/internal/config"
+	"github.com/bograh/chokepoint/internal/engine"
 )
 
 // Version is set at build time via -ldflags "-X github.com/bograh/chokepoint/internal/cli.Version=...".
@@ -67,7 +72,12 @@ func newValidateCmd() *cobra.Command {
 }
 
 func newRunCmd() *cobra.Command {
-	var file string
+	var (
+		file     string
+		jsonOut  string
+		quiet    bool
+		duration time.Duration
+	)
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run a scenario and report the bottleneck",
@@ -77,11 +87,45 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			printPlan(cmd.OutOrStdout(), s)
-			return errors.New("the load engine is not implemented yet")
+			if jsonOut != "" {
+				s.Output.JSON = jsonOut
+			}
+			out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
+			printPlan(out, s)
+			fmt.Fprintln(out)
+
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			if duration > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, duration)
+				defer cancel()
+			}
+			opts := engine.Options{}
+			if !quiet {
+				opts.OnProgress = func(p engine.Progress) { fmt.Fprintln(errOut, progressLine(p)) }
+			}
+			res, err := engine.Run(ctx, s, opts)
+			if err != nil {
+				return err
+			}
+			if res.Interrupted {
+				fmt.Fprintln(errOut, "run interrupted — reporting partial results")
+			}
+			printSummary(out, res)
+			if s.Output.JSON != "" {
+				if err := writeJSON(s.Output.JSON, res); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "\nwrote %s\n", s.Output.JSON)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "chokepoint.yaml", "scenario file")
+	cmd.Flags().StringVar(&jsonOut, "json", "", "write the JSON report here (overrides output.json)")
+	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "no live progress")
+	cmd.Flags().DurationVar(&duration, "max-duration", 0, "stop the run after this long")
 	return cmd
 }
 
