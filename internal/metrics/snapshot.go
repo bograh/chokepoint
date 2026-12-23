@@ -97,26 +97,43 @@ func (r *Recorder) Snapshot(now time.Time) Snapshot {
 
 	for _, k := range keys {
 		s := r.series[k]
+		// Copy under the series lock; compute percentiles after releasing it.
 		s.mu.Lock()
-		ss := SeriesSnapshot{Key: k, Total: s.total.stats(totalSpan)}
-		ss.Stages = make([]Stats, len(r.stages))
+		total := s.total.clone()
+		stages := make([]*acc, len(r.stages))
 		for i := range r.stages {
 			if a := s.stages[i]; a != nil {
+				stages[i] = a.clone()
+			}
+		}
+		windows := make([]Stats, s.maxWindow+1)
+		open := make(map[int]*acc, len(s.open))
+		for i := range windows {
+			if st, ok := s.closed[i]; ok {
+				windows[i] = st
+			} else if a, ok := s.open[i]; ok {
+				open[i] = a.clone()
+			}
+		}
+		ops := make(map[string]*acc, len(s.ops))
+		for name, a := range s.ops {
+			ops[name] = a.clone()
+		}
+		s.mu.Unlock()
+
+		ss := SeriesSnapshot{Key: k, Total: total.stats(totalSpan), Windows: windows}
+		ss.Stages = make([]Stats, len(r.stages))
+		for i, a := range stages {
+			if a != nil {
 				ss.Stages[i] = a.stats(spans[i])
 			}
 		}
-		ss.Windows = make([]Stats, s.maxWindow+1)
-		for i := range ss.Windows {
-			if st, ok := s.closed[i]; ok {
-				ss.Windows[i] = st
-			} else if a, ok := s.open[i]; ok {
-				ss.Windows[i] = a.stats(r.window)
-			}
+		for i, a := range open {
+			ss.Windows[i] = a.stats(r.window)
 		}
-		for name, a := range s.ops {
+		for name, a := range ops {
 			ss.Ops = append(ss.Ops, OpStats{Name: name, Stats: a.stats(totalSpan)})
 		}
-		s.mu.Unlock()
 		sort.Slice(ss.Ops, func(i, j int) bool { return ss.Ops[i].Name < ss.Ops[j].Name })
 		snap.Series = append(snap.Series, ss)
 	}

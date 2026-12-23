@@ -66,14 +66,14 @@ func TestStagesWindowsAndTotals(t *testing.T) {
 	if s.Stages[0].Count != 10 {
 		t.Errorf("warmup stage count = %d", s.Stages[0].Count)
 	}
-	approx(t, "s1 p50", s.Stages[1].P50, 10, 0.05)
+	approx(t, "s1 p50", s.Stages[1].P50, 10, 0.1)
 	approx(t, "s1 throughput", s.Stages[1].Throughput, 50, 1e-9)
-	approx(t, "s2 p99", s.Stages[2].P99, 50, 0.1)
+	approx(t, "s2 p99", s.Stages[2].P99, 50, 0.5)
 	if s.Stages[2].ErrorKinds["status_500"] != 10 {
 		t.Errorf("error kinds = %v", s.Stages[2].ErrorKinds)
 	}
 	// errors must not pull latency down
-	approx(t, "s2 p50", s.Stages[2].P50, 50, 0.1)
+	approx(t, "s2 p50", s.Stages[2].P50, 50, 0.5)
 
 	if len(s.Windows) != 7 {
 		t.Fatalf("windows = %d, want 7", len(s.Windows))

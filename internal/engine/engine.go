@@ -15,6 +15,7 @@ import (
 	"github.com/bograh/chokepoint/internal/config"
 	"github.com/bograh/chokepoint/internal/driver"
 	"github.com/bograh/chokepoint/internal/metrics"
+	"github.com/bograh/chokepoint/internal/sampler"
 )
 
 // Layers in reporting order.
@@ -41,12 +42,18 @@ type Options struct {
 	PingTimeout time.Duration
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
+	// Samplers overrides server-side sampler construction (tests). nil means
+	// build from the scenario; an empty non-nil slice disables sampling.
+	Samplers []sampler.Sampler
 }
 
 // Result is the outcome of a run.
 type Result struct {
-	Scenario    *config.Scenario
-	Snapshot    metrics.Snapshot
+	Scenario *config.Scenario
+	Snapshot metrics.Snapshot
+	// Server holds server-side samples (Postgres activity, Redis INFO) with
+	// times as offsets from the snapshot origin.
+	Server      []sampler.Series
 	Started     time.Time
 	Finished    time.Time
 	Interrupted bool
@@ -86,8 +93,17 @@ func Run(ctx context.Context, sc *config.Scenario, opts Options) (*Result, error
 		return nil, err
 	}
 
+	samplers := opts.Samplers
+	if samplers == nil {
+		if samplers, err = sampler.FromScenario(sc); err != nil {
+			return nil, err
+		}
+	}
+
 	started := now()
 	rec := metrics.NewRecorder(started, opts.Window)
+	collector := sampler.NewCollector(samplers, started, sc.Samplers.Interval.D())
+	collector.Start(context.Background())
 
 	// opCtx bounds in-flight operations; it is cancelled once the last stage
 	// ends so stragglers don't hold the run open.
@@ -178,6 +194,7 @@ func Run(ctx context.Context, sc *config.Scenario, opts Options) (*Result, error
 	}
 	finished := now()
 	rec.End(finished)
+	server := collector.Stop()
 	close(stageName)
 	<-progressDone
 
@@ -194,6 +211,7 @@ func Run(ctx context.Context, sc *config.Scenario, opts Options) (*Result, error
 	return &Result{
 		Scenario:    sc,
 		Snapshot:    rec.Snapshot(finished),
+		Server:      server,
 		Started:     started,
 		Finished:    finished,
 		Interrupted: interrupted,

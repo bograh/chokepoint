@@ -12,6 +12,7 @@ import (
 
 	"github.com/bograh/chokepoint/internal/engine"
 	"github.com/bograh/chokepoint/internal/metrics"
+	"github.com/bograh/chokepoint/internal/sampler"
 )
 
 // progressLine renders one compact live status line from the latest complete window.
@@ -61,6 +62,58 @@ func printSummary(w io.Writer, res *engine.Result) {
 		}
 	}
 	tw.Flush()
+	printServer(w, res)
+}
+
+// printServer shows per-stage means (and peaks) of the key server-side gauges.
+func printServer(w io.Writer, res *engine.Result) {
+	for _, srv := range res.Server {
+		keys := sampler.KeyMetrics[srv.Name]
+		if len(keys) == 0 {
+			continue
+		}
+		fmt.Fprintf(w, "\nserver: %s (mean / peak per stage)\n", srv.Name)
+		if len(srv.Points) == 0 {
+			fmt.Fprintf(w, "  no samples (%d errors; last: %s)\n", srv.Errors, srv.LastError)
+			continue
+		}
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
+		fmt.Fprint(tw, "STAGE\t")
+		for _, k := range keys {
+			fmt.Fprintf(tw, "%s\t", strings.ToUpper(k))
+		}
+		fmt.Fprintln(tw)
+		for _, st := range res.Snapshot.Stages {
+			if st.Warmup {
+				continue
+			}
+			fmt.Fprintf(tw, "%s\t", st.Name)
+			for _, k := range keys {
+				a := srv.Aggregate(k, st.Start, st.End)
+				if a.N == 0 {
+					fmt.Fprint(tw, "-\t")
+					continue
+				}
+				fmt.Fprintf(tw, "%s / %s\t", fmtNum(a.Mean), fmtNum(a.Max))
+			}
+			fmt.Fprintln(tw)
+		}
+		tw.Flush()
+		if srv.Errors > 0 {
+			fmt.Fprintf(w, "  (%d sampling errors; last: %s)\n", srv.Errors, srv.LastError)
+		}
+	}
+}
+
+func fmtNum(v float64) string {
+	switch {
+	case v >= 100:
+		return fmt.Sprintf("%.0f", v)
+	case v >= 10:
+		return fmt.Sprintf("%.1f", v)
+	default:
+		return fmt.Sprintf("%.2f", v)
+	}
 }
 
 func fmtErrors(s metrics.Stats) string {

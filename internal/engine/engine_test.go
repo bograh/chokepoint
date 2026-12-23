@@ -83,7 +83,7 @@ func TestRunStaircaseAndCanary(t *testing.T) {
 	sc.Warmup = config.Duration(100 * time.Millisecond)
 	sc.Stages[0].Name, sc.Stages[1].Name = "low", "high"
 
-	httpD := &fakeDriver{layer: metrics.HTTP, latency: 5 * time.Millisecond}
+	httpD := &fakeDriver{layer: metrics.HTTP, latency: 20 * time.Millisecond}
 	sqlD := &fakeDriver{layer: metrics.SQL, latency: time.Millisecond}
 	var progress atomic.Int64
 	res, err := Run(context.Background(), sc, Options{
@@ -119,12 +119,12 @@ func TestRunStaircaseAndCanary(t *testing.T) {
 		t.Fatal("no http/load series")
 	}
 	low, high := h.Stages[1], h.Stages[2]
-	// 2 workers at ~5ms ≈ 400/s; 8 workers ≈ 1600/s. Allow generous slack for CI.
+	// 2 workers at ~20ms ≈ 100/s; 8 workers ≈ 400/s. Allow generous slack for CI.
 	if high.Throughput < 2*low.Throughput {
 		t.Errorf("throughput should scale with concurrency: low=%.0f/s high=%.0f/s", low.Throughput, high.Throughput)
 	}
-	if low.P50 < 4.5 {
-		t.Errorf("p50 = %.2fms, expected >= 5ms", low.P50)
+	if low.P50 < 19 {
+		t.Errorf("p50 = %.2fms, expected >= 20ms", low.P50)
 	}
 
 	c, ok := snap.Find(metrics.Key{Layer: metrics.SQL, Kind: metrics.Canary})

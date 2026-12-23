@@ -16,6 +16,8 @@ bottleneck is the app, the database, or the cache.
   error labels (`timeout`, `http_503`, `pg_57014`, `redis_ERR`, ...).
 - `internal/engine` — runs stages: resizable worker pools per load layer (+ per-stage rate limiter),
   fixed-rate canary probers, progress callback, graceful interrupt.
+- `internal/sampler` — server-side gauges on a dedicated 1-conn client: Postgres (pg_stat_activity /
+  pg_stat_database; needs pg_monitor to see other sessions) and Redis INFO (`cpu_main_pct` ≈ 100 = saturated).
 - `examples/` — example scenarios, embedded for `chokepoint init`. Must always validate (tested).
 
 ## Conventions
@@ -24,5 +26,6 @@ bottleneck is the app, the database, or the cache.
   are guarded by env vars (`CHOKEPOINT_TEST_PG_DSN`, `CHOKEPOINT_TEST_REDIS_ADDR`) and skip otherwise.
 - Layer modes: `load` (driven by stage concurrency/rate) and `canary` (fixed low-rate probe that
   measures backend health independently). Canary probes are the core correlation signal.
+- Never compute stats while holding a series lock: workers record inline, so lock hold time = lost load.
 - Keep dependencies few; prefer the standard library.
 - Work lands via feature branch → PR → squash merge into `main`.

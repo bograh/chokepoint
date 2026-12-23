@@ -44,7 +44,9 @@ func (k Key) String() string { return string(k.Layer) + "/" + string(k.Kind) }
 const (
 	minLatencyMicros = 1
 	maxLatencyMicros = 120_000_000 // 2 minutes
-	sigFigs          = 3
+	// 2 significant figures = 1% value precision, plenty for bottleneck
+	// analysis, and ~8x smaller/faster than 3.
+	sigFigs = 2
 	// openWindows is how many trailing windows stay open for late samples
 	// before being summarised and freed.
 	openWindows = 3
@@ -63,6 +65,19 @@ type acc struct {
 }
 
 func newAcc() *acc { return &acc{hist: newHist()} }
+
+// clone returns an independent copy, so stats can be computed without holding
+// the series lock (which would stall every worker recording into it).
+func (a *acc) clone() *acc {
+	c := &acc{hist: a.hist.Clone(), count: a.count, errors: a.errors}
+	if len(a.kinds) > 0 {
+		c.kinds = make(map[string]int64, len(a.kinds))
+		for k, v := range a.kinds {
+			c.kinds[k] = v
+		}
+	}
+	return c
+}
 
 func (a *acc) add(latency time.Duration, errKind string) {
 	a.count++
