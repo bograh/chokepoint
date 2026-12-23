@@ -237,7 +237,7 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 	}
 
 	base := lr.Stages[0]
-	var worstLat, worstLatI95, worstErr, worstEff float64
+	var worstLat, worstLatI95, worstErr, worstEff, worstEffValue float64
 	var worstLatStage, worstErrStage, worstEffStage int
 	minEff := math.Inf(1)
 	for i := range lr.Stages {
@@ -251,9 +251,10 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 		if i == 0 {
 			errS = ramp(sp.ErrorRate, 0.02, 0.10) // a broken baseline still counts
 		}
-		effS := 0.0
+		effS, eff := 0.0, 1.0
 		if ss.Kind == metrics.Load {
-			if eff, ok := efficiency(base, *sp, scale); ok {
+			if e, ok := efficiency(base, *sp, scale); ok {
+				eff = e
 				minEff = math.Min(minEff, eff)
 				effS = ramp(1-eff, 0.25, 0.7)
 			}
@@ -267,8 +268,8 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 		if errS > worstErr {
 			worstErr, worstErrStage = errS, i
 		}
-		if effS > worstEff {
-			worstEff, worstEffStage = effS, i
+		if effS > worstEff || (effS > 0 && effS == worstEff && eff < worstEffValue) {
+			worstEff, worstEffValue, worstEffStage = effS, eff, i
 		}
 		if lr.KneeStage == "" && i > 0 && sp.Degradation >= KneeThreshold {
 			lr.KneeStage = sp.Name
@@ -295,7 +296,7 @@ func analyzeLayer(sc *config.Scenario, snap *metrics.Snapshot, ss *metrics.Serie
 		w := lr.Stages[worstEffStage]
 		lr.Signals = append(lr.Signals, Signal{"scaling", worstEff, fmt.Sprintf(
 			"%s throughput stopped scaling: %.0f ops/s at %s is %.0f%% of what %s's rate would predict",
-			noun, w.Throughput, w.Name, 100*lr.Efficiency, base.Name)})
+			noun, w.Throughput, w.Name, 100*worstEffValue, base.Name)})
 	}
 	lr.Degradation = math.Max(worstLat, math.Max(worstErr, worstEff))
 	return lr
