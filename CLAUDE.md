@@ -9,6 +9,13 @@ bottleneck is the app, the database, or the cache.
 - `internal/cli` — cobra commands (`run`, `validate`, `init`, `version`).
 - `internal/config` — scenario YAML schema, defaults, validation. `${VAR}` / `${VAR:-default}`
   env expansion only; bare `$1` is left alone for SQL placeholders.
+- `internal/metrics` — HDR-histogram recorder: per (layer, kind) series aggregated into 1s windows,
+  stages and per-op totals. Latency = successful ops only; errors counted/classified separately.
+- `internal/tmpl` — `{{rand a b}}`, `{{seq}}`, `{{uuid}}`, `{{randstr n}}`, `{{pick ...}}`, `{{now}}` op templates.
+- `internal/driver` — HTTP / SQL (pgx, mysql) / Redis drivers exposing weighted `Op`s, plus `Classify(err)`
+  error labels (`timeout`, `http_503`, `pg_57014`, `redis_ERR`, ...).
+- `internal/engine` — runs stages: resizable worker pools per load layer (+ per-stage rate limiter),
+  fixed-rate canary probers, progress callback, graceful interrupt.
 - `examples/` — example scenarios, embedded for `chokepoint init`. Must always validate (tested).
 
 ## Conventions
