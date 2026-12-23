@@ -1,0 +1,64 @@
+# chokepoint scenario: load the app over HTTP while canary-probing the
+# database and cache directly. If canary latency climbs with HTTP load, the
+# backend is saturating under app traffic; if it stays flat while HTTP
+# latency climbs, the bottleneck is the app itself.
+name: example
+
+warmup: 5s
+
+# A staircase of load. Each step holds for `duration`; degradation onset
+# shows up as the stage where latency inflates and throughput stops growing.
+stages:
+  - duration: 20s
+    concurrency: 5
+  - duration: 20s
+    concurrency: 20
+  - duration: 20s
+    concurrency: 50
+  - duration: 20s
+    concurrency: 100
+
+targets:
+  http:
+    mode: load          # load | canary | off
+    timeout: 10s
+    requests:
+      - name: list-products
+        url: ${APP_URL:-http://localhost:8080}/products
+        weight: 3
+      - name: checkout
+        method: POST
+        url: ${APP_URL:-http://localhost:8080}/checkout
+        headers:
+          Content-Type: application/json
+        body: '{"sku": 42, "qty": 1}'
+        weight: 1
+
+  sql:
+    mode: canary        # fixed-rate probes, independent of stage concurrency
+    canary_rate: 5
+    driver: postgres
+    dsn: ${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable}
+    queries:
+      - name: trivial
+        query: SELECT 1
+      - name: representative
+        query: SELECT count(*) FROM pg_stat_activity WHERE state = $1
+        args: [active]
+
+  redis:
+    mode: canary
+    canary_rate: 5
+    addr: ${REDIS_ADDR:-localhost:6379}
+    commands:
+      - args: [PING]
+      - args: [GET, "chokepoint:canary"]
+
+samplers:
+  interval: 1s
+  postgres: true
+  redis: true
+
+output:
+  json: chokepoint-report.json
+  html: chokepoint-report.html
