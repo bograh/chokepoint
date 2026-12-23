@@ -1,5 +1,7 @@
 # chokepoint
 
+[![ci](https://github.com/bograh/chokepoint/actions/workflows/ci.yml/badge.svg)](https://github.com/bograh/chokepoint/actions/workflows/ci.yml)
+
 chokepoint is a command-line load tester for backend developers and SREs who need to know
 whether a slow service is held back by the app itself, its database, or its Redis cache.
 
@@ -61,6 +63,8 @@ layers in the same run, on the same clock, and does the squinting for you:
 
 ## Quick start
 
+After [installing](#install):
+
 ```sh
 chokepoint init                 # writes chokepoint.yaml
 $EDITOR chokepoint.yaml         # point it at your app, database and Redis
@@ -73,9 +77,10 @@ verdict. `chokepoint report report.json --html again.html` re-analyses and re-re
 saved run.
 
 To see it work end to end, use the [demo stack](demo/README.md). It has one scenario per
-bottleneck, and each gets the right verdict:
+bottleneck, and each gets the right verdict. From a checkout:
 
 ```sh
+make build
 docker compose -f demo/docker-compose.yml up -d --build --wait
 ./bin/chokepoint run -f demo/scenarios/cache.yaml
 ```
@@ -213,10 +218,10 @@ Integration tests for the Postgres/Redis drivers and samplers run when
 2. Install the `chokepoint` binary, either with Go:
 
    ```sh
-   # the repository is private: needs GitHub access and GOPRIVATE
-   export GOPRIVATE=github.com/bograh/*
    go install github.com/bograh/chokepoint/cmd/chokepoint@latest
    ```
+
+   This puts `chokepoint` in `$(go env GOPATH)/bin`; make sure that directory is on your `PATH`.
 
    or from a checkout:
 
@@ -233,7 +238,7 @@ Integration tests for the Postgres/Redis drivers and samplers run when
 | Requirement | Needed for | Notes |
 |---|---|---|
 | Go 1.27.1 or later | Installing or building | Version set in `go.mod` |
-| Access to `github.com/bograh/chokepoint` | Installing or building | Private repository; `go install` also needs `GOPRIVATE=github.com/bograh/*` |
+| Git | Building from a checkout | |
 | `make` | Building from a checkout, `make check`, `make e2e` | |
 | An HTTP app, Postgres or MySQL, and/or Redis to test | Running a scenario | At least one target; CI tests against Postgres 17 and Redis 7. Server-side stats are read for Postgres and Redis only. |
 | Postgres `pg_monitor` role (or superuser) | `samplers.postgres: true` | Without it, other sessions' activity is hidden |
