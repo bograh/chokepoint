@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chokepoint — {{.R.Scenario.Name}}</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10); --band: rgba(11,11,11,0.035);
+  --s-http: #257de0; --s-sql: #f47230; --s-redis: #00b894;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10); --band: rgba(255,255,255,0.04);
+    --s-http: #338ced; --s-sql: #e76624; --s-redis: #00a888;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10); --band: rgba(255,255,255,0.04);
+  --s-http: #338ced; --s-sql: #e76624; --s-redis: #00a888;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+header.top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+header.top h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+header.top .meta { color: var(--ink-2); font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card .sub { color: var(--ink-2); font-size: 13px; margin: 0 0 12px; }
+.hero { display: grid; grid-template-columns: 1fr 280px; gap: 24px; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+.verdict-label { font-size: 13px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
+.verdict { font-size: 40px; font-weight: 700; line-height: 1.1; margin: 4px 0 8px; display: flex; align-items: center; gap: 12px; }
+.verdict .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.conf { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ring); color: var(--ink-2); vertical-align: middle; }
+.headline { font-size: 16px; margin: 0; }
+.scores .row { display: grid; grid-template-columns: 72px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
+.scores .track { height: 10px; background: var(--grid); border-radius: 4px; overflow: hidden; }
+.scores .fill { height: 100%; border-radius: 0 4px 4px 0; }
+.scores .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+ul.list { margin: 0; padding-left: 18px; }
+ul.list li { margin: 4px 0; }
+.warn li::marker { color: var(--warning); }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .baseline { stroke: var(--axis); stroke-width: 1; }
+.chart .band { fill: var(--band); }
+.chart .bandlabel { fill: var(--ink-2); font-size: 10px; }
+.chart .ref { stroke: var(--axis); stroke-dasharray: 3 3; }
+.chart .cross { stroke: var(--ink-2); stroke-width: 1; }
+.chart .endlabel { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2; }
+.tip .t { color: var(--ink-2); margin-bottom: 2px; }
+.tip .r { display: flex; align-items: center; gap: 6px; }
+.tip .k { width: 12px; height: 2px; border-radius: 1px; }
+.tip b { font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+th { color: var(--ink-2); font-weight: 500; }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+.tablewrap { overflow-x: auto; }
+.layer-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.knee { color: var(--ink); font-weight: 600; }
+footer { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>chokepoint · {{.R.Scenario.Name}}</h1>
+    <div class="meta">{{.R.Started.Format "2006-01-02 15:04:05 MST"}} · {{dur .R.Duration}} · {{len .R.Scenario.Stages}} stages{{if .R.Interrupted}} · interrupted{{end}}</div>
+  </header>
+
+  <section class="card hero" aria-label="Verdict">
+    <div>
+      <div class="verdict-label">Bottleneck</div>
+      <div class="verdict"><span class="dot" id="verdict-dot"></span>{{.A.Verdict}} <span class="conf">{{.A.Confidence}} confidence</span></div>
+      <p class="headline">{{.A.Headline}}</p>
+    </div>
+    <div class="scores" id="scores" aria-label="Scores"></div>
+  </section>
+
+  <section class="card">
+    <h2>Latency relative to baseline</h2>
+    <p class="sub">Mean latency per second, divided by each layer's first-stage mean. Lines that rise together moved together; the layer whose line climbs while the others stay near 1× is where time is being spent.</p>
+    <div id="legend-rel" class="legend"></div>
+    <div id="chart-rel" class="chart"></div>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Evidence</h2>
+      {{if .A.Evidence}}<ul class="list">{{range .A.Evidence}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="sub">No degradation signals.</p>{{end}}
+    </section>
+    <section class="card">
+      <h2>Next steps</h2>
+      <ul class="list">{{range .A.Recommendations}}<li>{{.}}</li>{{end}}</ul>
+      {{if .A.Warnings}}<h2 style="margin-top:16px">Caveats</h2><ul class="list warn">{{range .A.Warnings}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    </section>
+  </div>
+
+  <section>
+    <div class="grid3" id="layer-cards"></div>
+  </section>
+
+  <section class="card" id="server-section" hidden>
+    <h2>Server-side gauges</h2>
+    <p class="sub">Sampled directly from Postgres and Redis during the run.</p>
+    <div class="grid3" id="server-charts"></div>
+  </section>
+
+  <section class="card">
+    <h2>By stage</h2>
+    <p class="sub">Latencies are for successful operations. Degradation is each stage's score against the first stage (0–1); the knee is the first stage to reach {{printf "%.1f" 0.5}}.</p>
+    <div class="tablewrap" id="stage-table"></div>
+  </section>
+
+  <section class="card">
+    <h2>By operation</h2>
+    <div class="tablewrap" id="op-table"></div>
+  </section>
+
+  <footer>chokepoint {{.R.ToolVersion}} · report schema v{{.R.SchemaVersion}}</footer>
+</main>
+<script id="report-data" type="application/json">{{.Data}}</script>
+<script>{{.JS}}</script>
+</body>
+</html>
