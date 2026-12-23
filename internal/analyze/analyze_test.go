@@ -326,3 +326,22 @@ func TestCanaryTailNoiseIgnored(t *testing.T) {
 		t.Errorf("detail should describe the worst stage: %q", h.Signals[0].Detail)
 	}
 }
+
+func TestScalingDetailUsesThatStagesEfficiency(t *testing.T) {
+	// stage c4: 19/(35×4) ≈ 14%; stage c48: 22/(35×48) ≈ 1%. Both score 1; the
+	// detail must quote the stage it names.
+	res := newRun(1, 4, 48).
+		add(metrics.HTTP, metrics.Load, lvl{35, 25, 44, 0}, lvl{19, 200, 300, 0}, lvl{22, 1400, 5200, 0}).
+		result()
+	a := Analyze(res)
+	h, _ := a.Layer(metrics.HTTP)
+	var detail string
+	for _, s := range h.Signals {
+		if s.Name == "scaling" {
+			detail = s.Detail
+		}
+	}
+	if !strings.Contains(detail, "at c48 is 1%") {
+		t.Errorf("scaling detail = %q", detail)
+	}
+}
